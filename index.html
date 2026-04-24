@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AJC Finanças</title>
+
+<link rel="manifest" href="manifest.json">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+  font-family: Arial;
+  margin:0;
+  background:#0f172a;
+  color:white;
+}
+
+header {
+  background:#1e293b;
+  padding:15px;
+  text-align:center;
+  font-size:20px;
+}
+
+nav {
+  display:flex;
+  justify-content:space-around;
+  background:#1e293b;
+  padding:10px;
+}
+
+button {
+  padding:10px;
+  border:none;
+  border-radius:8px;
+  cursor:pointer;
+}
+
+.card {
+  background:#1e293b;
+  margin:10px;
+  padding:15px;
+  border-radius:10px;
+}
+
+input, select {
+  padding:8px;
+  margin:5px 0;
+  width:100%;
+  border-radius:5px;
+  border:none;
+}
+
+.entrada { color:#22c55e; }
+.saida { color:#ef4444; }
+
+.tabs button {
+  margin:2px;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>AJC Finanças - Mark 3</header>
+
+<nav>
+  <button onclick="dashboard()">Dashboard</button>
+  <button onclick="financeiro()">Financeiro</button>
+  <button onclick="cartoes()">Cartões</button>
+</nav>
+
+<div id="app"></div>
+
+<script>
+//////////////////////////////////////////////////////
+let db = JSON.parse(localStorage.getItem("ajc3")) || {
+  transacoes: [],
+  cartoes: [],
+  lancamentosCartao: []
+};
+
+function salvar() {
+  localStorage.setItem("ajc3", JSON.stringify(db));
+}
+
+//////////////////////////////////////////////////////
+// DASHBOARD
+//////////////////////////////////////////////////////
+function dashboard() {
+  document.getElementById("app").innerHTML = `
+    <div class="card">
+      <h2>Dashboard</h2>
+      <canvas id="grafico"></canvas>
+    </div>
+  `;
+
+  let entrada = 0;
+  let saida = 0;
+
+  db.transacoes.forEach(t=>{
+    if(t.tipo==="entrada") entrada+=t.valor;
+    else saida+=t.valor;
+  });
+
+  new Chart(document.getElementById("grafico"), {
+    type: "doughnut",
+    data: {
+      labels: ["Entradas","Saídas"],
+      datasets: [{
+        data: [entrada, saida]
+      }]
+    }
+  });
+}
+
+//////////////////////////////////////////////////////
+// FINANCEIRO
+//////////////////////////////////////////////////////
+function financeiro() {
+  document.getElementById("app").innerHTML = `
+    <div class="card">
+      <h2>Novo Lançamento</h2>
+      <input id="data" type="date">
+      <input id="desc" placeholder="Descrição">
+      <input id="valor" type="number" placeholder="Valor">
+      <select id="tipo">
+        <option value="entrada">Entrada</option>
+        <option value="saida">Saída</option>
+      </select>
+      <button onclick="salvarTransacao()">Salvar</button>
+    </div>
+
+    <div class="card">
+      <h2>Transações</h2>
+      <div id="lista"></div>
+    </div>
+  `;
+
+  listarTransacoes();
+}
+
+function salvarTransacao() {
+  db.transacoes.push({
+    id: Date.now(),
+    data: data.value,
+    desc: desc.value,
+    valor: Number(valor.value),
+    tipo: tipo.value
+  });
+  salvar();
+  financeiro();
+}
+
+function listarTransacoes() {
+  let html="";
+  db.transacoes.forEach(t=>{
+    html+=`
+      <p class="${t.tipo}">
+        ${t.data} - ${t.desc} - R$ ${t.valor}
+        <button onclick="editar(${t.id})">✏️</button>
+        <button onclick="excluir(${t.id})">❌</button>
+      </p>
+    `;
+  });
+  lista.innerHTML=html;
+}
+
+function excluir(id){
+  db.transacoes = db.transacoes.filter(t=>t.id!==id);
+  salvar();
+  financeiro();
+}
+
+function editar(id){
+  let t = db.transacoes.find(t=>t.id===id);
+  t.desc = prompt("Descrição", t.desc);
+  t.valor = Number(prompt("Valor", t.valor));
+  salvar();
+  financeiro();
+}
+
+//////////////////////////////////////////////////////
+// CARTÕES
+//////////////////////////////////////////////////////
+function cartoes() {
+  document.getElementById("app").innerHTML = `
+    <div class="card">
+      <h2>Novo Cartão</h2>
+      <input id="nome" placeholder="Nome">
+      <input id="bandeira" placeholder="Bandeira">
+      <input id="vencimento" type="number" placeholder="Dia vencimento">
+      <input id="corte" type="number" placeholder="Data corte">
+      <button onclick="salvarCartao()">Salvar</button>
+    </div>
+
+    <div class="card">
+      <h2>Lançamento Cartão</h2>
+      <select id="cartaoSelect"></select>
+      <input id="dataCompra" type="date">
+      <input id="valorCompra" type="number">
+      <input id="parcelas" type="number" value="1">
+      <button onclick="lancarCompra()">Lançar</button>
+    </div>
+
+    <div class="card">
+      <h2>Faturas</h2>
+      <div class="tabs" id="tabs"></div>
+      <div id="fatura"></div>
+    </div>
+  `;
+
+  carregarSelect();
+  criarTabs();
+}
+
+function salvarCartao(){
+  db.cartoes.push({
+    nome:nome.value,
+    bandeira:bandeira.value,
+    vencimento:Number(vencimento.value),
+    corte:Number(corte.value)
+  });
+  salvar();
+  cartoes();
+}
+
+function carregarSelect(){
+  cartaoSelect.innerHTML="";
+  db.cartoes.forEach(c=>{
+    cartaoSelect.innerHTML+=`<option>${c.nome}</option>`;
+  });
+}
+
+function calcularFatura(data,corte){
+  let d=new Date(data);
+  if(d.getDate()>corte) d.setMonth(d.getMonth()+1);
+  return d;
+}
+
+function lancarCompra(){
+  let c = db.cartoes.find(c=>c.nome===cartaoSelect.value);
+
+  for(let i=0;i<parcelas.value;i++){
+    let f = calcularFatura(dataCompra.value,c.corte);
+    f.setMonth(f.getMonth()+i);
+
+    let valorParcela = valorCompra.value/parcelas.value;
+
+    db.lancamentosCartao.push({
+      cartao:c.nome,
+      valor:valorParcela,
+      data:f.toISOString()
+    });
+
+    db.transacoes.push({
+      id:Date.now()+i,
+      data:`${f.getFullYear()}-${f.getMonth()+1}-${c.vencimento}`,
+      desc:`Fatura ${c.nome}`,
+      valor:valorParcela,
+      tipo:"saida"
+    });
+  }
+
+  salvar();
+  cartoes();
+}
+
+function criarTabs(){
+  let meses=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+  let html="";
+  meses.forEach((m,i)=>{
+    html+=`<button onclick="verFatura(${i})">${m}</button>`;
+  });
+  tabs.innerHTML=html;
+}
+
+function verFatura(mes){
+  let html="";
+  db.lancamentosCartao.forEach(l=>{
+    let d=new Date(l.data);
+    if(d.getMonth()===mes){
+      html+=`<p>${l.cartao} - R$ ${l.valor.toFixed(2)}</p>`;
+    }
+  });
+  fatura.innerHTML=html;
+}
+
+//////////////////////////////////////////////////////
+// PWA
+//////////////////////////////////////////////////////
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js');
+}
+
+dashboard();
+</script>
+
+</body>
+</html>
